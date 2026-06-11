@@ -1,0 +1,58 @@
+mod gateway;
+
+use axum::{
+    routing::{get, post, delete, any},
+    Router,
+};
+use tower_http::cors::CorsLayer;
+use tower_http::trace::TraceLayer;
+use tracing::info;
+
+use crate::gateway::{proxy_handler, create_container_job, delete_container_job};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub bgustflow_port: u16,
+    pub bgustserver_port: u16,
+    pub http_client: reqwest::Client,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // Initialize logging
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,bgustforge=debug".into()),
+        )
+        .init();
+
+    info!("🚀 Starting bgustforge (Ecosystem API Gateway & Orquestador) microservice...");
+
+    let state = AppState {
+        bgustflow_port: 5005,
+        bgustserver_port: 8000,
+        http_client: reqwest::Client::new(),
+    };
+
+    // Build routes
+    let app = Router::new()
+        .route("/health", get(health))
+        .route("/v1/jobs/containers", post(create_container_job))
+        .route("/v1/jobs/containers/:id", delete(delete_container_job))
+        .fallback(any(proxy_handler))
+        .layer(TraceLayer::new_for_http())
+        .layer(CorsLayer::permissive())
+        .with_state(state);
+
+    let port = 8080;
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
+    info!("📡 Gateway listening on http://localhost:{} (proxying internal ports)", port);
+    
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn health() -> &'static str {
+    "{\"status\":\"ok\",\"service\":\"bgustforge-gateway\"}"
+}
