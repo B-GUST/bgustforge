@@ -4,16 +4,17 @@ use axum::{
     http::{HeaderValue, Response, StatusCode},
     Json,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::default::Default;
 use bollard::container::{Config, CreateContainerOptions, StartContainerOptions, StopContainerOptions, RemoveContainerOptions};
 use bollard::Docker;
 use tracing::{info, error};
+use utoipa::ToSchema;
 
 use crate::AppState;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 pub struct CreateContainerRequest {
     pub name: String,
     pub image: String,
@@ -101,6 +102,16 @@ pub async fn proxy_handler(
     Ok(resp)
 }
 
+#[utoipa::path(
+    post,
+    path = "/v1/jobs/containers",
+    request_body = CreateContainerRequest,
+    responses(
+        (status = 200, description = "Container created and started", body = Value),
+        (status = 500, description = "Internal server error")
+    ),
+    tag = "Jobs"
+)]
 pub async fn create_container_job(
     State(_state): State<AppState>,
     Json(payload): Json<CreateContainerRequest>,
@@ -155,6 +166,18 @@ pub async fn create_container_job(
     })))
 }
 
+#[utoipa::path(
+    delete,
+    path = "/v1/jobs/containers/{id}",
+    params(
+        ("id" = String, Path, description = "Container ID")
+    ),
+    responses(
+        (status = 200, description = "Container stopped and removed", body = Value),
+        (status = 500, description = "Internal server error")
+    ),
+    tag = "Jobs"
+)]
 pub async fn delete_container_job(
     Path(container_id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
