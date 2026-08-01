@@ -256,3 +256,47 @@ fn extract_user_id(headers: &axum::http::HeaderMap) -> String {
     }
     "default_user".to_string()
 }
+
+use crate::forge::{plan_recipe, recipe_stats, summarise_adapters, CreateRecipeRequest, RecipePlan};
+
+#[utoipa::path(
+    get,
+    path = "/v1/forge/recipes",
+    responses(
+        (status = 200, description = "List available backbones, adapters, hybrid orders, and local-only policy", body = Value),
+    ),
+    tag = "Forge"
+)]
+pub async fn forge_list_recipes() -> Json<Value> {
+    Json(crate::forge::list_recipes())
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/forge/adapters",
+    responses(
+        (status = 200, description = "Catalogue of supported embedding adapters", body = Vec<crate::forge::AdapterSummary>),
+    ),
+    tag = "Forge"
+)]
+pub async fn forge_list_adapters() -> Json<Vec<crate::forge::AdapterSummary>> {
+    Json(summarise_adapters())
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/forge/recipes/plan",
+    request_body = CreateRecipeRequest,
+    responses(
+        (status = 200, description = "Recipe plan with estimated steps and validation", body = RecipePlan),
+        (status = 500, description = "Internal server error")
+    ),
+    tag = "Forge"
+)]
+pub async fn forge_plan_recipe(
+    Json(payload): Json<CreateRecipeRequest>,
+) -> Result<Json<RecipePlan>, (StatusCode, String)> {
+    let recipes = vec![payload.clone()];
+    let _ = recipe_stats(&recipes);
+    Ok(Json(plan_recipe(&payload)))
+}

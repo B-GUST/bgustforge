@@ -1,6 +1,9 @@
+mod dashboard;
+mod forge;
 mod gateway;
 
 use axum::{
+    response::Html,
     routing::{get, post, delete, any},
     Router,
 };
@@ -42,9 +45,14 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         .merge(swagger)
+        .route("/", get(dashboard))
+        .route("/dashboard", get(dashboard))
         .route("/health", get(health))
         .route("/v1/jobs/containers", post(create_container_job))
         .route("/v1/jobs/containers/:id", delete(delete_container_job))
+        .route("/v1/forge/recipes", get(crate::gateway::forge_list_recipes))
+        .route("/v1/forge/adapters", get(crate::gateway::forge_list_adapters))
+        .route("/v1/forge/recipes/plan", post(crate::gateway::forge_plan_recipe))
         .fallback(any(proxy_handler))
         .layer(TraceLayer::new_for_http())
         .layer(CorsLayer::permissive())
@@ -69,22 +77,32 @@ async fn health() -> &'static str {
     "{\"status\":\"ok\",\"service\":\"bgustforge-gateway\"}"
 }
 
+async fn dashboard() -> Html<&'static str> {
+    Html(dashboard::DASHBOARD_HTML)
+}
+
 #[derive(OpenApi)]
 #[openapi(
     paths(
         health,
         gateway::create_container_job,
         gateway::delete_container_job,
+        gateway::forge_list_recipes,
+        gateway::forge_list_adapters,
+        gateway::forge_plan_recipe,
     ),
     components(
         schemas(
             gateway::CreateContainerRequest,
+            forge::CreateRecipeRequest,
+            forge::RecipePlan,
+            forge::AdapterSummary,
         )
     ),
     info(
         title = "bgustforge — Ecosystem API Gateway & Orchestrator",
-        description = "API Gateway and Docker container orchestrator. Routes requests to internal microservices (bgustflow, bgustserver) and manages container job lifecycle.",
-        version = "0.1.0",
+        description = "API Gateway and Docker container orchestrator. Routes requests to internal microservices (bgustflow, bgustserver) and manages container job lifecycle. Also exposes the Forge recipe planner for Transformer→SSM distillation, BERT+Mamba hybrid sequencing, and Procrustes/K-Means/DecisionTree adapters — 100% local, no runtime downloads.",
+        version = "0.2.0",
         contact(name = "B-GUST", email = "augustbenitogroup@gmail.com", url = "https://bgustops.com")
     ),
     servers(
@@ -93,6 +111,7 @@ async fn health() -> &'static str {
     tags(
         (name = "Health", description = "Service health endpoints"),
         (name = "Jobs", description = "Container job management"),
+        (name = "Forge", description = "Model distillation & hybrid sequencing recipes"),
     ),
 )]
 struct ApiDoc;
