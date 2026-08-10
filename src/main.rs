@@ -1,7 +1,3 @@
-mod dashboard;
-mod forge;
-mod gateway;
-
 use axum::{
     response::Html,
     routing::{get, post, delete, any},
@@ -11,15 +7,8 @@ use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing::info;
 use utoipa::OpenApi;
-
+use bgustforge::{dashboard, forge, gateway, AppState};
 use crate::gateway::{proxy_handler, create_container_job, delete_container_job};
-
-#[derive(Clone)]
-pub struct AppState {
-    pub bgustflow_port: u16,
-    pub bgustserver_port: u16,
-    pub http_client: reqwest::Client,
-}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -33,11 +22,21 @@ async fn main() -> anyhow::Result<()> {
 
     info!("🚀 Starting bgustforge (Ecosystem API Gateway & Orquestador) microservice...");
 
+    let registry = bgust_common::registry::RegistryStore::default();
+    let bgustflow_port = resolve_port(&registry, "bgustflow", 5005);
+    let bgustserver_port = resolve_port(&registry, "bgustserver", 3000);
+
     let state = AppState {
-        bgustflow_port: 5005,
-        bgustserver_port: 8000,
+        bgustflow_port,
+        bgustserver_port,
+        registry,
         http_client: reqwest::Client::new(),
     };
+
+    info!(
+        "🔗 Resolved internal ports: flow={} server={}",
+        bgustflow_port, bgustserver_port
+    );
 
     // Build routes
     let swagger = utoipa_swagger_ui::SwaggerUi::new("/docs")
@@ -53,12 +52,26 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/forge/recipes", get(crate::gateway::forge_list_recipes))
         .route("/v1/forge/adapters", get(crate::gateway::forge_list_adapters))
         .route("/v1/forge/recipes/plan", post(crate::gateway::forge_plan_recipe))
+        .route("/v1/inference/chat", post(crate::gateway::inference_chat_handler))
+        .route("/v1/inference/cache/stats", get(crate::gateway::inference_cache_stats_handler))
         .fallback(any(proxy_handler))
         .layer(TraceLayer::new_for_http())
         .layer(CorsLayer::permissive())
         .with_state(state);
 
-    let port = 8080;
+    let preferred = bgust_common::config::env_or("BGUST_FORGE_PORT", "8080")
+        .parse::<u16>()
+        .unwrap_or(8080);
+    let port = bgust_common::registry::bind_available(preferred, 100);
+    let _ = bgust_common::registry::register_service(
+        "bgustforge",
+        &format!("http://127.0.0.1:{port}"),
+        "/health",
+        "/api/openapi.json",
+        "Ecosystem API Gateway & Orchestrator",
+        &["forge", "gateway", "jobs"],
+    );
+
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
     info!("📡 Gateway listening on http://localhost:{} (proxying internal ports)", port);
     
@@ -75,6 +88,20 @@ async fn main() -> anyhow::Result<()> {
 )]
 async fn health() -> &'static str {
     "{\"status\":\"ok\",\"service\":\"bgustforge-gateway\"}"
+}
+
+fn resolve_port(registry: &bgust_common::registry::RegistryStore, name: &str, fallback: u16) -> u16 {
+    registry
+        .get(name)
+        .ok()
+        .flatten()
+        .and_then(|svc| {
+            svc.base_url
+                .split(':')
+                .last()
+                .and_then(|p| p.trim_end_matches('/').parse::<u16>().ok())
+        })
+        .unwrap_or(fallback)
 }
 
 async fn dashboard() -> Html<&'static str> {
