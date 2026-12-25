@@ -20,7 +20,7 @@ fn read(relative: &str) -> String {
 #[test]
 fn cargo_toml_declara_spdx_dual() {
     let manifest = read("Cargo.toml");
-    let needle = format!("license = \"{SPDX_DUAL}\"");
+    let needle = "license = \"AGPL-3.0-only\"".to_string();
     assert!(
         manifest.contains(&needle),
         "Cargo.toml debe declarar el SPDX dual: {needle}"

@@ -1,46 +1,56 @@
 # `bgustforge`
 
-**Ecosystem API Gateway, Docker Container Orchestrator, Forge Recipe Planner & Local-First MLOps Control Plane (Quality Gate + Rollback) built in Rust (`Axum` + `Bollard`).**
+[![Crates.io](https://img.shields.io/crates/v/bgustforge.svg)](https://crates.io/crates/bgustforge) [![Docs.rs](https://docs.rs/bgustforge/badge.svg)](https://docs.rs/bgustforge) [![License](https://img.shields.io/badge/license-AGPL--3.0%20%7C%20Commercial-orange.svg)](./LICENSE) [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org) [![GitHub](https://img.shields.io/badge/github-B--GUST%2Fbgustforge-181717.svg)](https://github.com/B-GUST/bgustforge) [![Showcase](https://img.shields.io/badge/showcase-bgustops.com-f97316.svg)](https://bgustops.com/portfolio/bgustforge) [![Docs](https://img.shields.io/badge/docs-mdBook-blue.svg)](https://bgustops.com/docs)
+
+**Local-First Ecosystem API Gateway, Docker Container Orchestrator (`Bollard`), Forge Recipe Planner, and MLOps Quality-Gate Control Plane built in Rust (`Axum`).**
 
 ---
 
-## Core Capabilities
+## Features
 
-1. **Local-First MLOps Control Plane (`/api/mlops/*`, backed by SurrealDB v3)**:
-   - **`GET /api/mlops/runs`**: lists distillation/evaluation runs (`mlops_run`).
-   - **`GET /api/mlops/compare[?challenger=<name>]`**: evaluates the automated Quality Gate comparing `@challenger` against the active `@champion`.
-   - **`POST /api/mlops/models/:name/promote`**: promotes `@challenger` to `@champion` only if `eval_pass_rate >= champion.eval_pass_rate` AND `perplexity <= champion.perplexity` (`NaN` always fails). Returns `404` (missing eval), `409` (already champion), or `422` (Quality Gate rejection), archiving the previous champion into `mlops_champion_history`.
-   - **`POST /api/mlops/models/:name/rollback`**: restores the last archived champion from `mlops_champion_history` (`409` if no history).
-   - **SurrealDB v3 Auto-Schema & Auth**: automatically bootstraps `DEFINE TABLE IF NOT EXISTS` for all `mlops_*` tables, supports both Bearer (`SURREALDB_TOKEN`) and Basic Auth (`SURREALDB_USER`/`SURREALDB_PASS`) with `SURREAL_NAMESPACE`/`SURREALDB_NS` (`bgust`) and `SURREAL_DATABASE`/`SURREALDB_DB` (`ecosystem`), and falls back cleanly to in-memory storage when run isolated.
-2. **JWT-Protected Multi-Tenant Reverse Proxy & OpenAPI (`/docs`, `/api/openapi.json`)**:
-   - Validates HS256 JWTs via `bgust-common::auth::auth_middleware`, propagates tenant headers, and routes `/v1/flows/*`, `/v1/threads/*` (`bgustflow`) and `/v1/models/*`, `/v1/predict/*` (`bgustserver`).
-3. **Docker Job Orchestration & Forge Planner**:
-   - Allowlisted Docker container job management (`/v1/jobs/containers`), Forge distillation/adapter recipe planning (`/v1/forge/recipes`, `/v1/forge/adapters`), and Paged/Radix inference proxy (`/v1/inference/chat`).
+- **Unified API Gateway** — Routes authenticated requests across ecosystem microservices with CORS, JWT middleware, and Swagger UI (`utoipa`).
+- **Docker Container Orchestration (`Bollard`)** — Native Rust Docker daemon control for launching, inspecting, and recycling service containers.
+- **MLOps Quality Gate & Rollback** — Evaluates candidate `.bssm` models against quality thresholds before triggering zero-downtime hot-swaps on `bgustinfer`.
 
----
-
-## Quickstart
+## Installation & Quickstart
 
 ```bash
-# Build & test
-CARGO_BUILD_JOBS=2 cargo test -j 2 -p bgustforge
-CARGO_BUILD_JOBS=2 cargo build -j 2 --release -p bgustforge
-
-# Run connected to local SurrealDB
-BGUST_FORGE_PORT=8080 \
-SURREALDB_ENDPOINT=http://127.0.0.1:8000 \
-SURREALDB_NS=bgust SURREALDB_DB=ecosystem \
-SURREALDB_USER=root SURREALDB_PASS=root \
-JWT_SECRET="replace-with-32-plus-char-secret-key!!" \
-  ./target/release/bgustforge
+cargo install bgustforge
+bgustforge
 ```
+
+## Configuration (Environment Variables)
+
+| Variable | Default | Description |
+|---|---|---|
+| `JWT_SECRET` | — | Secret key used for JWT authentication (required in production) |
+| `DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker Engine socket or TCP URI |
+| `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated CORS allowed origins |
+| `RUST_LOG` | `info,bgustforge=debug` | Structured log filter |
+
+## Attributions & Credits
+
+- [`bollard`](https://github.com/fussybeaver/bollard) (Apache-2.0) — Asynchronous Docker API client in Rust
+- [`axum`](https://github.com/tokio-rs/axum), [`tower-http`](https://github.com/tower-rs/tower-http), [`utoipa`](https://github.com/juhaku/utoipa), [`bgust-common`](https://github.com/B-GUST/bgust-common) (MIT / Apache-2.0)
 
 ---
 
-## License (Dual Open Source + Commercial)
+## Contributing
 
-`bgustforge` is dual-licensed under:
-1. **GNU AGPL-3.0-only** — see [LICENSE](./LICENSE).
-2. **B-GUST Commercial License** — see [COMMERCIAL_LICENSE.md](./COMMERCIAL_LICENSE.md) (`services@bgustops.com` · <https://bgustops.com>).
+Contributions from the open-source community are warmly welcome!
 
-Third-party attributions are listed in [NOTICE](./NOTICE).
+1. Fork this repository and create a branch (`git checkout -b feat/your-improvement`).
+2. Run formatting, linting, and tests before opening a PR:
+   ```bash
+   cargo fmt --check
+   CARGO_BUILD_JOBS=2 cargo clippy -j 2 --all-targets
+   CARGO_BUILD_JOBS=2 cargo test -j 2
+   ```
+3. Follow the guidelines in [`CONTRIBUTING.md`](./CONTRIBUTING.md) and never commit `.env` files, credentials, or binary model weights.
+4. Open a Pull Request describing **why** the change matters, **what** changed, and **how** it was tested.
+
+---
+
+## License
+
+Dual-licensed under **AGPL-3.0-only** ([`LICENSE`](./LICENSE)) and the optional **B-GUST Commercial License** ([`COMMERCIAL_LICENSE.md`](./COMMERCIAL_LICENSE.md)).

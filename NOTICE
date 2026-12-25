@@ -14,7 +14,7 @@ licencia** (SPDX-License-Identifier: `AGPL-3.0-only OR LicenseRef-Commercial`):
    services@bgustops.com.
 
 El destinatario debe elegir una de las dos opciones y respetar sus términos.
-Los componentes `bgust-common` y `bgustrainer`, enlazados como dependencias
+Los componentes `bgust-common` y `bgusttrainer`, enlazados como dependencias
 locales, pertenecen al mismo ecosistema B-GUST y se rigen por las licencias
 declaradas en sus propios manifiestos.
 

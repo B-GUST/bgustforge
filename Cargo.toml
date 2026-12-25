@@ -2,10 +2,19 @@
 name = "bgustforge"
 version = "0.2.0"
 edition = "2021"
-license = "AGPL-3.0-only OR LicenseRef-Commercial"
+
+description = "Local-first API Gateway, Docker container orchestrator, and MLOps quality-gate control plane built with Axum and Bollard"
+license = "AGPL-3.0-only"
+repository = "https://github.com/B-GUST/bgustforge"
+homepage = "https://bgustops.com/portfolio/bgustforge"
+documentation = "https://bgustops.com/docs"
+readme = "README.md"
+keywords = ["gateway", "docker", "mlops", "orchestration", "axum"]
+categories = ["web-programming::http-server", "development-tools"]
+exclude = [".GCC/", ".aiyoucli/", ".env*", "target/", "models/", "*.bssm", "*.gguf", "*.safetensors"]
 
 [dependencies]
-bgust-common = { path = "../bgust-common" }
+bgust-common = { version = "0.2.0", path = "../bgust-common" }
 axum = "0.7"
 tokio = { version = "1.36", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
