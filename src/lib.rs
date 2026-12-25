@@ -1,6 +1,7 @@
 pub mod dashboard;
 pub mod forge;
 pub mod gateway;
+pub mod mlops;
 pub mod paged_kv_cache;
 pub mod radix_attention;
 

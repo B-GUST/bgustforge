@@ -1,0 +1,22 @@
+# NOTICE — bgustforge
+
+B-GUST Ecosystem — bgustops.com · services@bgustops.com
+
+Este producto incluye el componente `bgustforge`, distribuido bajo **doble
+licencia** (SPDX-License-Identifier: `AGPL-3.0-only OR LicenseRef-Commercial`):
+
+1. GNU Affero General Public License v3.0 (`AGPL-3.0-only`). Los términos
+   completos se rigen por la FSF; el texto canónico está disponible en
+   https://www.gnu.org/licenses/agpl-3.0.txt y debe acompañar toda
+   redistribución bajo esta opción.
+2. Licencia Comercial de B-GUST (`LicenseRef-Commercial`), descrita en
+   `COMMERCIAL_LICENSE.md`, disponible previo acuerdo con
+   services@bgustops.com.
+
+El destinatario debe elegir una de las dos opciones y respetar sus términos.
+Los componentes `bgust-common` y `bgustrainer`, enlazados como dependencias
+locales, pertenecen al mismo ecosistema B-GUST y se rigen por las licencias
+declaradas en sus propios manifiestos.
+
+Copyright © B-GUST Ecosystem. Todos los derechos reservados bajo la opción
+comercial; la opción AGPL-3.0 se cede según sus propios términos.

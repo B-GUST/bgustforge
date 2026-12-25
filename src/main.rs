@@ -58,6 +58,15 @@ async fn main() -> anyhow::Result<()> {
         .fallback(any(proxy_handler))
         .layer(middleware::from_fn(bgust_common::auth::auth_middleware));
 
+    // MLOps Local-First router (D019 Fase 6.1): SurrealDB HTTP when SURREALDB_ENDPOINT
+    // is configured, or in-memory fallback when running isolated.
+    let mlops_backend = match bgustforge::mlops::MlopsBackend::surreal_from_env() {
+        Ok(b) => std::sync::Arc::new(b),
+        Err(_) => std::sync::Arc::new(bgustforge::mlops::MlopsBackend::memory()),
+    };
+    let mlops_routes = bgustforge::mlops::mlops_router(mlops_backend)
+        .layer(middleware::from_fn(bgust_common::auth::auth_middleware));
+
     // Public surface: dashboard, health check and the OpenAPI docs.
     let app = Router::new()
         .merge(swagger)
@@ -65,9 +74,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/dashboard", get(dashboard))
         .route("/health", get(health))
         .merge(protected)
+        .with_state(state)
+        .merge(mlops_routes)
         .layer(TraceLayer::new_for_http())
-        .layer(bgust_common::config::cors_layer())
-        .with_state(state);
+        .layer(bgust_common::config::cors_layer());
 
     let preferred = bgust_common::config::env_or("BGUST_FORGE_PORT", "8080")
         .parse::<u16>()
