@@ -215,6 +215,8 @@ pub struct SurrealDbClient {
     namespace: String,
     database: String,
     token: Option<String>,
+    basic_user: Option<String>,
+    basic_pass: Option<String>,
 }
 
 impl SurrealDbClient {
@@ -225,26 +227,39 @@ impl SurrealDbClient {
             .map_err(|_| anyhow!("SURREALDB_ENDPOINT no esta definido; no se asume ninguna ruta por defecto"))?
             .trim_end_matches('/')
             .to_string();
-        let namespace = std::env::var("SURREAL_NAMESPACE").unwrap_or_else(|_| "bgust".to_string());
-        let database = std::env::var("SURREAL_DATABASE").unwrap_or_else(|_| "bgust".to_string());
+        let namespace = std::env::var("SURREAL_NAMESPACE")
+            .or_else(|_| std::env::var("SURREALDB_NS"))
+            .unwrap_or_else(|_| "bgust".to_string());
+        let database = std::env::var("SURREAL_DATABASE")
+            .or_else(|_| std::env::var("SURREALDB_DB"))
+            .unwrap_or_else(|_| "ecosystem".to_string());
         let token = std::env::var("SURREALDB_TOKEN")
             .ok()
             .filter(|t| !t.trim().is_empty());
-        Ok(Self { endpoint, namespace, database, token })
+        let basic_user = std::env::var("SURREALDB_USER")
+            .ok()
+            .filter(|u| !u.trim().is_empty());
+        let basic_pass = std::env::var("SURREALDB_PASS").ok();
+        Ok(Self { endpoint, namespace, database, token, basic_user, basic_pass })
     }
 
-    /// Ejecuta SurrealQL sobre el endpoint HTTP declarado.
+    /// Ejecuta SurrealQL sobre el endpoint HTTP declarado (asegurando tablas D019 en SurrealDB v3).
     pub async fn execute_sql(&self, query: &str) -> Result<Vec<Value>> {
         let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build().context("creando cliente HTTP SurrealDB")?;
         let url = format!("{}/sql", self.endpoint);
+        let full_query = format!(
+            "DEFINE TABLE IF NOT EXISTS {RUNS_TABLE}; DEFINE TABLE IF NOT EXISTS {EVALS_TABLE}; DEFINE TABLE IF NOT EXISTS {CHAMPION_TABLE}; DEFINE TABLE IF NOT EXISTS {CHAMPION_HISTORY_TABLE}; {query}"
+        );
         let mut request = client
             .post(&url)
             .header("surreal-ns", &self.namespace)
             .header("surreal-db", &self.database)
             .header("accept", "application/json")
-            .body(query.to_string());
+            .body(full_query);
         if let Some(token) = &self.token {
             request = request.bearer_auth(token);
+        } else if let Some(user) = &self.basic_user {
+            request = request.basic_auth(user, self.basic_pass.as_deref());
         }
         let response = request
             .send()
@@ -318,6 +333,7 @@ pub fn parse_surreal_result(body: &Value) -> Result<Vec<Value>> {
             let detail = statement
                 .get("detail")
                 .and_then(Value::as_str)
+                .or_else(|| statement.get("result").and_then(Value::as_str))
                 .unwrap_or("error desconocido de SurrealDB");
             bail!("sentencia SurrealDB fallo ({status}): {detail}");
         }
