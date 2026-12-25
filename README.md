@@ -1,87 +1,46 @@
-# BGUST Forge (`bgustforge`) 🚀
+# `bgustforge`
 
-`bgustforge` es el microservicio de **API Gateway, Enrutador Multitenant y Orquestador de Contenedores** del ecosistema local de IA `bgustecosystem`. 
-
-Construido en Rust utilizando [Axum](https://github.com/tokio-rs/axum) y [Bollard](https://github.com/fabiand/bollard), actúa como el punto de entrada central unificado para los microservicios locales y automatiza la ejecución de contenedores.
+**Ecosystem API Gateway, Docker Container Orchestrator, Forge Recipe Planner & Local-First MLOps Control Plane (Quality Gate + Rollback) built in Rust (`Axum` + `Bollard`).**
 
 ---
 
-## 🏗️ Arquitectura del Proyecto
+## Core Capabilities
 
-El siguiente diagrama ilustra cómo se posiciona `bgustforge` en la arquitectura general del ecosistema:
-
-```mermaid
-graph TD
-    Client[Cliente / Frontend] -->|HTTP Puerto 8080| Forge[bgustforge API Gateway]
-    
-    subgraph bgustforge [Componente bgustforge]
-        Forge --> Proxy[Proxy Handler]
-        Forge --> Orch[Docker Orchestrator]
-        Proxy --> Auth[Multi-tenant Auth Extractor]
-        Orch --> WAL[(ecosystem_wal.log)]
-    end
-    
-    subgraph Microservicios [Ecosistema Interno]
-        Proxy -->|/v1/flows | Flow[bgustflow: Puerto 5005]
-        Proxy -->|/v1/models | Server[bgustserver: Puerto 8000]
-    end
-    
-    subgraph Infraestructura [Docker Daemon]
-        Orch -->|Unix Socket| Docker[Docker API]
-        Docker -->|Spawns| JobContainers[Contenedores de Tareas / Trabajos]
-    end
-```
+1. **Local-First MLOps Control Plane (`/api/mlops/*`, backed by SurrealDB v3)**:
+   - **`GET /api/mlops/runs`**: lists distillation/evaluation runs (`mlops_run`).
+   - **`GET /api/mlops/compare[?challenger=<name>]`**: evaluates the automated Quality Gate comparing `@challenger` against the active `@champion`.
+   - **`POST /api/mlops/models/:name/promote`**: promotes `@challenger` to `@champion` only if `eval_pass_rate >= champion.eval_pass_rate` AND `perplexity <= champion.perplexity` (`NaN` always fails). Returns `404` (missing eval), `409` (already champion), or `422` (Quality Gate rejection), archiving the previous champion into `mlops_champion_history`.
+   - **`POST /api/mlops/models/:name/rollback`**: restores the last archived champion from `mlops_champion_history` (`409` if no history).
+   - **SurrealDB v3 Auto-Schema & Auth**: automatically bootstraps `DEFINE TABLE IF NOT EXISTS` for all `mlops_*` tables, supports both Bearer (`SURREALDB_TOKEN`) and Basic Auth (`SURREALDB_USER`/`SURREALDB_PASS`) with `SURREAL_NAMESPACE`/`SURREALDB_NS` (`bgust`) and `SURREAL_DATABASE`/`SURREALDB_DB` (`ecosystem`), and falls back cleanly to in-memory storage when run isolated.
+2. **JWT-Protected Multi-Tenant Reverse Proxy & OpenAPI (`/docs`, `/api/openapi.json`)**:
+   - Validates HS256 JWTs via `bgust-common::auth::auth_middleware`, propagates tenant headers, and routes `/v1/flows/*`, `/v1/threads/*` (`bgustflow`) and `/v1/models/*`, `/v1/predict/*` (`bgustserver`).
+3. **Docker Job Orchestration & Forge Planner**:
+   - Allowlisted Docker container job management (`/v1/jobs/containers`), Forge distillation/adapter recipe planning (`/v1/forge/recipes`, `/v1/forge/adapters`), and Paged/Radix inference proxy (`/v1/inference/chat`).
 
 ---
 
-## 🌟 Características Principales
+## Quickstart
 
-### 1. Reverse Proxy & Enrutamiento Dinámico
-El gateway recibe peticiones en el puerto `8080` y enruta dinámicamente según la ruta de la solicitud:
-*   `**/v1/flows/**` y `**/v1/threads/**` se redirigen a **`bgustflow`** (puerto `5005`).
-*   `**/v1/models/**` y `**/v1/predict/**` se redirigen a **`bgustserver`** (puerto `8000`).
-
-### 2. Extracción y Propagación de Contexto Multi-Tenant
-*   **Tenant ID:** Extrae el token del header `Authorization: Bearer <tenant_id>`. Si no está presente, asigna `default_tenant`.
-*   **User ID:** Lee el encabezado `X-User-ID` (por defecto `default_user`).
-*   Ambos valores se inyectan en las peticiones río abajo (downstream) como encabezados normalizados:
-    *   `X-Bgust-Tenant-ID`
-    *   `X-Bgust-User-ID`
-
-### 3. Orquestación Nativa con Docker
-Permite la creación, inicio y destrucción de contenedores de tareas de manera programática mediante comunicación directa con la API del Docker Engine local (`/var/run/docker.sock`).
-
-### 4. Write-Ahead Logging (WAL)
-Simula un diario de transacciones (WAL) escribiendo eventos críticos de orquestación en el archivo local `ecosystem_wal.log` para auditoría y recuperación.
-
----
-
-## 🚦 Endpoints de la API
-
-| Endpoint | Método | Descripción | Destino / Acción |
-| :--- | :---: | :--- | :--- |
-| `/health` | `GET` | Estado de salud del Gateway | Retorna estado del microservicio |
-| `/v1/jobs/containers` | `POST` | Crea e inicia un contenedor Docker | Orquestación interna |
-| `/v1/jobs/containers/:id` | `DELETE` | Detiene y elimina un contenedor Docker | Orquestación interna |
-| `/v1/flows/*` | `ANY` | Flujos de trabajo y ejecuciones | Proxied a `bgustflow` (5005) |
-| `/v1/threads/*` | `ANY` | Hilos de conversación | Proxied a `bgustflow` (5005) |
-| `/v1/models/*` | `ANY` | Gestión de modelos de IA | Proxied a `bgustserver` (8000) |
-| `/v1/predict/*` | `ANY` | Inferencia de modelos | Proxied a `bgustserver` (8000) |
-
----
-
-## 🛠️ Ejecución y Pruebas
-
-`bgustforge` se encuentra integrado en el script central del ecosistema [forge-monitor.sh](file:///home/august/code/bgustecosystem/forge-monitor.sh).
-
-### Construcción manual
 ```bash
-cargo build -p bgustforge
+# Build & test
+CARGO_BUILD_JOBS=2 cargo test -j 2 -p bgustforge
+CARGO_BUILD_JOBS=2 cargo build -j 2 --release -p bgustforge
+
+# Run connected to local SurrealDB
+BGUST_FORGE_PORT=8080 \
+SURREALDB_ENDPOINT=http://127.0.0.1:8000 \
+SURREALDB_NS=bgust SURREALDB_DB=ecosystem \
+SURREALDB_USER=root SURREALDB_PASS=root \
+JWT_SECRET="replace-with-32-plus-char-secret-key!!" \
+  ./target/release/bgustforge
 ```
 
-### Ejecutar con el monitor del ecosistema
-Desde la raíz del proyecto, ejecuta el script principal para arrancar todos los demonios (incluyendo `bgustforge`):
-```bash
-./forge-monitor.sh
-```
-Los logs del Gateway se guardarán automáticamente en `logs/bgustforge.log`.
+---
+
+## License (Dual Open Source + Commercial)
+
+`bgustforge` is dual-licensed under:
+1. **GNU AGPL-3.0-only** — see [LICENSE](./LICENSE).
+2. **B-GUST Commercial License** — see [COMMERCIAL_LICENSE.md](./COMMERCIAL_LICENSE.md) (`services@bgustops.com` · <https://bgustops.com>).
+
+Third-party attributions are listed in [NOTICE](./NOTICE).
